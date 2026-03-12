@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Anonymous Feedback System - Student & Admin</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body { font-family: 'Sarabun', sans-serif; }
+        /* ซ่อน scrollbar สำหรับส่วนของรายการ */
+        .overflow-y-auto::-webkit-scrollbar { width: 4px; }
+        .overflow-y-auto::-webkit-scrollbar-track { background: transparent; }
+        .overflow-y-auto::-webkit-scrollbar-thumb { background: #30363d; border-radius: 10px; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        const ADMIN_PASSWORD = "ajarn2024";
+
+        // จำลองระบบ Storage สำหรับ Browser
+        const storage = {
+            set: (key, val) => Promise.resolve(localStorage.setItem(key, val)),
+            get: (key) => Promise.resolve({ value: localStorage.getItem(key) })
+        };
+
+        const CATEGORIES = ["ปัญหาการเรียนการสอน","ปัญหาสิ่งแวดล้อม","ข้อเสนอแนะ","ปัญหาด้านระบบ","อื่นๆ"];
+        const STATUS_LIST = ["ยังไม่ดำเนินการ","รับเรื่องแล้ว","กำลังดำเนินการ","แก้ไขแล้ว"];
+
+        const STATUS_STYLE = {
+            "ยังไม่ดำเนินการ": "bg-gray-500/20 text-gray-400 border border-gray-500/30",
+            "รับเรื่องแล้ว":   "bg-amber-500/20 text-amber-400 border border-amber-500/30",
+            "กำลังดำเนินการ":  "bg-blue-500/20 text-blue-400 border border-blue-500/30",
+            "แก้ไขแล้ว":       "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30",
+        };
+        const STATUS_DOT = {
+            "ยังไม่ดำเนินการ": "bg-gray-400",
+            "รับเรื่องแล้ว":   "bg-amber-400",
+            "กำลังดำเนินการ":  "bg-blue-400",
+            "แก้ไขแล้ว":       "bg-emerald-400",
+        };
+
+        function generateId() {
+            return "FB-" + Date.now().toString(36).toUpperCase() + "-" + Math.random().toString(36).slice(2,5).toUpperCase();
+        }
+
+        // --- STUDENT VIEW ---
+        function StudentView({ feedbacks, onSubmit }) {
+            const [tab, setTab] = useState("form");
+            const [category, setCategory] = useState(CATEGORIES[0]);
+            const [message, setMessage] = useState("");
+            const [trackId, setTrackId] = useState("");
+            const [trackResult, setTrackResult] = useState(null);
+            const [submitted, setSubmitted] = useState(null);
+            const [error, setError] = useState("");
+
+            const handleSubmit = () => {
+                if (!message.trim()) { setError("กรุณาใส่ข้อความ"); return; }
+                const fb = {
+                    id: generateId(), category, message: message.trim(),
+                    timestamp: new Date().toISOString(),
+                    status: "ยังไม่ดำเนินการ", adminNote: "",
+                    history: [{ status: "ยังไม่ดำเนินการ", date: new Date().toISOString(), note: "รับเรื่องเข้าระบบ" }]
+                };
+                onSubmit(fb); setSubmitted(fb); setMessage(""); setError("");
+            };
+
+            const handleTrack = () => {
+                const fb = feedbacks.find(f => f.id === trackId.trim().toUpperCase());
+                setTrackResult(fb || null);
+                setError(fb ? "" : "ไม่พบรหัสนี้ในระบบ");
+            };
+
+            return (
+                <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-950 text-slate-200">
+                    <header className="bg-white/5 backdrop-blur-md border-b border-white/10 px-8 py-4 flex flex-wrap items-center gap-4">
+                        <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-xl shadow-lg">🎓</div>
+                        <div>
+                            <h1 className="text-white font-bold text-lg tracking-wide uppercase">Anonymous Feedback</h1>
+                            <p className="text-white/40 text-[10px] uppercase tracking-wider">Student Portal — University</p>
+                        </div>
+                        <div className="ml-auto flex gap-2">
+                            {[["📝","ส่งเรื่อง","form"],["🔍","ติดตาม","track"]].map(([icon, label, key]) => (
+                                <button key={key} onClick={() => { setTab(key); setSubmitted(null); setTrackResult(null); setError(""); }}
+                                    className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${tab===key ? "bg-indigo-600 text-white shadow-lg" : "bg-white/8 text-white/70 hover:bg-white/15"}`}>
+                                    {icon} {label}
+                                </button>
+                            ))}
+                        </div>
+                    </header>
+
+                    <main className="max-w-xl mx-auto px-6 py-12">
+                        {tab==="form" && !submitted && (
+                            <div className="bg-white/7 backdrop-blur-xl rounded-2xl border border-white/12 p-8 shadow-2xl">
+                                <h2 className="text-white text-2xl font-bold mb-1">ส่งข้อเสนอแนะ</h2>
+                                <p className="text-white/40 text-xs mb-8">ข้อมูลของคุณเป็นความลับและตรวจสอบย้อนกลับได้ด้วย ID</p>
+
+                                <label className="text-white/60 text-[10px] font-bold uppercase tracking-widest block mb-2">หมวดหมู่</label>
+                                <select value={category} onChange={e=>setCategory(e.target.value)}
+                                    className="w-full px-4 py-3 rounded-xl border border-white/15 bg-slate-800 text-white text-sm mb-5 outline-none focus:border-indigo-400">
+                                    {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                                </select>
+
+                                <label className="text-white/60 text-[10px] font-bold uppercase tracking-widest block mb-2">ข้อความรายละเอียด</label>
+                                <textarea value={message} onChange={e=>{ setMessage(e.target.value); setError(""); }}
+                                    placeholder="เขียนสิ่งที่คุณต้องการแจ้งอาจารย์..." rows={5}
+                                    className={`w-full px-4 py-3 rounded-xl border bg-white/5 text-white text-sm outline-none focus:border-indigo-400 transition-colors ${error ? "border-red-400" : "border-white/15"}`}/>
+                                {error && <p className="text-red-400 text-xs mt-1">{error}</p>}
+
+                                <button onClick={handleSubmit}
+                                    className="mt-6 w-full py-4 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold shadow-lg transition-all active:scale-95 uppercase tracking-widest text-xs">
+                                    🔒 ยืนยันการส่งนิรนาม
+                                </button>
+                            </div>
+                        )}
+
+                        {tab==="form" && submitted && (
+                            <div className="bg-emerald-500/10 backdrop-blur-xl rounded-2xl border border-emerald-500/30 p-10 text-center shadow-2xl">
+                                <div className="text-5xl mb-4">✅</div>
+                                <h2 className="text-emerald-400 text-2xl font-bold mb-2 uppercase">Success!</h2>
+                                <p className="text-white/50 text-xs mb-6 font-bold uppercase">คัดลอกรหัสนี้เพื่อใช้ตรวจสอบความคืบหน้า</p>
+                                <div className="bg-white/10 rounded-xl px-8 py-5 inline-block mb-8 border border-white/10">
+                                    <p className="text-white text-3xl font-bold tracking-[3px] font-mono">{submitted.id}</p>
+                                </div>
+                                <br/>
+                                <button onClick={()=>setSubmitted(null)}
+                                    className="px-7 py-2.5 rounded-xl border border-white/20 text-white/70 text-xs font-bold hover:bg-white/10 transition-colors uppercase">
+                                    ส่งเรื่องอื่นเพิ่มเติม
+                                </button>
+                            </div>
+                        )}
+
+                        {tab==="track" && (
+                            <div className="bg-white/7 backdrop-blur-xl rounded-2xl border border-white/12 p-8 shadow-2xl">
+                                <h2 className="text-white text-2xl font-bold mb-1 uppercase tracking-tight">Track Status</h2>
+                                <p className="text-white/40 text-xs mb-6 font-bold uppercase">ตรวจสอบความคืบหน้าของเรื่องที่แจ้งไว้</p>
+
+                                <div className="flex gap-3 mb-2">
+                                    <input value={trackId} onChange={e=>{ setTrackId(e.target.value); setError(""); }}
+                                        placeholder="รหัส FB-..." onKeyDown={e=>e.key==="Enter"&&handleTrack()}
+                                        className={`flex-1 px-4 py-3 rounded-xl border bg-white/5 text-white text-sm outline-none focus:border-indigo-400 font-mono transition-colors ${error?"border-red-400":"border-white/15"}`}/>
+                                    <button onClick={handleTrack}
+                                        className="px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold uppercase transition-colors">
+                                        ค้นหา
+                                    </button>
+                                </div>
+                                {error && <p className="text-red-400 text-[10px] mb-4 uppercase font-bold">{error}</p>}
+
+                                {trackResult && (
+                                    <div className="mt-6 pt-6 border-t border-white/10">
+                                        <div className="flex justify-between items-start mb-4">
+                                            <span className="bg-indigo-500/20 text-indigo-300 text-[10px] px-2 py-1 rounded font-bold uppercase">{trackResult.category}</span>
+                                            <span className={`text-[10px] font-bold px-3 py-1 rounded-full uppercase ${STATUS_STYLE[trackResult.status]}`}>{trackResult.status}</span>
+                                        </div>
+                                        <p className="text-white text-sm font-medium mb-4 leading-relaxed italic">"{trackResult.message}"</p>
+                                        
+                                        {trackResult.adminNote && (
+                                            <div className="bg-indigo-500/10 border border-indigo-500/25 rounded-xl px-4 py-3 mb-4">
+                                                <p className="text-indigo-400 text-[10px] mb-1 font-bold uppercase">Admin Response:</p>
+                                                <p className="text-white/80 text-xs font-bold">{trackResult.adminNote}</p>
+                                            </div>
+                                        )}
+
+                                        <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-4">Timeline / ประวัติ</p>
+                                        <div className="space-y-4">
+                                            {trackResult.history.map((h,i) => (
+                                                <div key={i} className="flex gap-3 items-start relative">
+                                                    <div className={`w-2 h-2 rounded-full mt-1.5 z-10 ${STATUS_DOT[h.status]}`}/>
+                                                    {i < trackResult.history.length-1 && <div className="absolute left-[3px] top-4 w-[2px] h-full bg-white/10"/>}
+                                                    <div>
+                                                        <span className="text-white/80 text-[10px] font-bold uppercase">{h.status}</span>
+                                                        <p className="text-white/30 text-[9px]">{new Date(h.date).toLocaleString("th-TH")}</p>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </main>
+                </div>
+            );
+        }
+
+        // --- ADMIN VIEW ---
+        function AdminView({ feedbacks, onUpdateFeedback }) {
+            const [selected, setSelected] = useState(null);
+            const [filterStatus, setFilterStatus] = useState("ทั้งหมด");
+            const [filterCat, setFilterCat] = useState("ทั้งหมด");
+            const [note, setNote] = useState("");
+            const [newStatus, setNewStatus] = useState("");
+            const [search, setSearch] = useState("");
+            const [saved, setSaved] = useState(false);
+
+            const filtered = feedbacks.filter(f => {
+                if (filterStatus !== "ทั้งหมด" && f.status !== filterStatus) return false;
+                if (filterCat !== "ทั้งหมด" && f.category !== filterCat) return false;
+                if (search && !f.message.includes(search) && !f.id.includes(search.toUpperCase())) return false;
+                return true;
+            }).sort((a,b) => new Date(b.timestamp) - new Date(a.timestamp));
+
+            useEffect(() => {
+                if (selected) { setNote(selected.adminNote || ""); setNewStatus(selected.status); setSaved(false); }
+            }, [selected?.id]);
+
+            const handleUpdate = () => {
+                if (!selected || !newStatus) return;
+                const updated = { ...selected, status: newStatus, adminNote: note,
+                    history: [...selected.history, { status: newStatus, date: new Date().toISOString(), note: note || "" }] };
+                onUpdateFeedback(updated); setSelected(updated); setSaved(true);
+                setTimeout(() => setSaved(false), 2000);
+            };
+
+            return (
+                <div className="min-h-screen bg-[#0d1117] text-slate-300 flex flex-col font-sans">
+                    <header className="bg-[#161b22] border-b border-[#30363d] px-8 py-4 flex items-center gap-3">
+                        <span className="text-xl">🛡️</span>
+                        <h1 className="text-white font-bold text-sm uppercase tracking-widest">Admin Control Panel</h1>
+                        <span className="ml-auto bg-sky-500/10 border border-sky-500/20 text-sky-400 text-[10px] px-3 py-1 rounded-full font-black italic uppercase tracking-tighter">Authorized Only</span>
+                    </header>
+
+                    <div className="flex flex-1 overflow-hidden">
+                        {/* Sidebar List */}
+                        <div className="w-96 border-r border-[#30363d] flex flex-col bg-[#0d1117]">
+                            <div className="p-4 space-y-2">
+                                <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="SEARCH ID / MSG..."
+                                    className="w-full px-3 py-2 rounded-lg bg-[#161b22] border border-[#30363d] text-xs outline-none focus:border-sky-500"/>
+                                <div className="flex gap-2">
+                                    <select value={filterStatus} onChange={e=>setFilterStatus(e.target.value)} className="flex-1 bg-[#161b22] border border-[#30363d] text-[10px] p-2 rounded outline-none uppercase font-bold">
+                                        <option>ทั้งหมด</option>
+                                        {STATUS_LIST.map(s=><option key={s}>{s}</option>)}
+                                    </select>
+                                    <select value={filterCat} onChange={e=>setFilterCat(e.target.value)} className="flex-1 bg-[#161b22] border border-[#30363d] text-[10px] p-2 rounded outline-none uppercase font-bold">
+                                        <option>ทั้งหมด</option>
+                                        {CATEGORIES.map(c=><option key={c}>{c}</option>)}
+                                    </select>
+                                </div>
+                            </div>
+                            <div className="flex-1 overflow-y-auto p-4 space-y-2">
+                                {filtered.map(fb => (
+                                    <button key={fb.id} onClick={()=>setSelected(fb)} className={`w-full text-left p-4 rounded-xl border transition-all ${selected?.id===fb.id ? "bg-sky-950/30 border-sky-500/50" : "bg-[#161b22] border-[#30363d] hover:border-[#484f58]"}`}>
+                                        <div className="flex justify-between items-center mb-2">
+                                            <span className="text-sky-400 font-mono text-[10px] font-bold">{fb.id}</span>
+                                            <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full uppercase ${STATUS_STYLE[fb.status]}`}>{fb.status}</span>
+                                        </div>
+                                        <p className="text-white text-xs truncate font-medium mb-1">{fb.message}</p>
+                                        <p className="text-[#8b949e] text-[9px] uppercase font-bold">{fb.category} • {new Date(fb.timestamp).toLocaleDateString()}</p>
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        {/* Main Detail */}
+                        <div className="flex-1 overflow-y-auto p-10 bg-[#0d1117]">
+                            {!selected ? (
+                                <div className="h-full flex flex-col items-center justify-center opacity-20">
+                                    <span className="text-8xl mb-4">🔍</span>
+                                    <p className="font-black italic uppercase text-2xl tracking-tighter">Select a report to inspect</p>
+                                </div>
+                            ) : (
+                                <div className="max-w-2xl mx-auto">
+                                    <div className="flex justify-between items-center mb-8">
+                                        <div>
+                                            <p className="text-sky-500 font-mono text-sm font-bold uppercase tracking-widest">{selected.id}</p>
+                                            <h2 className="text-3xl font-black text-white italic uppercase tracking-tighter">Feedback Detail</h2>
+                                        </div>
+                                        <div className={`px-4 py-2 rounded-lg font-black text-xs uppercase italic ${STATUS_STYLE[selected.status]}`}>{selected.status}</div>
+                                    </div>
+
+                                    <div className="bg-[#161b22] border border-[#30363d] rounded-2xl p-6 mb-6">
+                                        <div className="text-[10px] text-slate-500 font-bold uppercase mb-2">Issue Description</div>
+                                        <p className="text-lg text-white font-medium leading-relaxed italic">"{selected.message}"</p>
+                                        <div className="mt-4 pt-4 border-t border-[#30363d] flex gap-4 text-[10px] font-bold text-slate-500 uppercase">
+                                            <span>หมวดหมู่: {selected.category}</span>
+                                            <span>วันที่ส่ง: {new Date(selected.timestamp).toLocaleString()}</span>
+                                        </div>
+                                    </div>
+
+                                    <div className="bg-sky-500/5 border border-sky-500/20 rounded-2xl p-6 mb-6">
+                                        <h3 className="text-white text-sm font-bold uppercase mb-4 italic">Action & Response</h3>
+                                        <div className="grid grid-cols-2 gap-4 mb-4">
+                                            <div>
+                                                <label className="text-[9px] font-bold text-slate-500 uppercase block mb-1">Set Status</label>
+                                                <select value={newStatus} onChange={e=>setNewStatus(e.target.value)} className="w-full bg-[#0d1117] border border-[#30363d] p-3 rounded-xl text-xs font-bold outline-none focus:border-sky-500">
+                                                    {STATUS_LIST.map(s=><option key={s}>{s}</option>)}
+                                                </select>
+                                            </div>
+                                        </div>
+                                        <label className="text-[9px] font-bold text-slate-500 uppercase block mb-1">Response Note (Student can see this)</label>
+                                        <textarea value={note} onChange={e=>setNote(e.target.value)} rows={3} className="w-full bg-[#0d1117] border border-[#30363d] p-4 rounded-xl text-xs outline-none focus:border-sky-500 mb-4"/>
+                                        <button onClick={handleUpdate} className={`w-full py-3 rounded-xl font-black text-xs uppercase italic tracking-widest transition-all ${saved ? "bg-emerald-600 text-white" : "bg-sky-600 hover:bg-sky-500 text-white shadow-lg shadow-sky-900/20"}`}>
+                                            {saved ? "Updated Successfully" : "Apply Changes & Notify Student"}
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        function AdminLogin({ onLogin }) {
+            const [pw, setPw] = useState(""); const [error, setError] = useState("");
+            const check = () => { if(pw===ADMIN_PASSWORD) onLogin(); else setError("รหัสผ่านไม่ถูกต้อง"); };
+            return (
+                <div className="min-h-screen bg-[#0d1117] flex items-center justify-center p-6">
+                    <div className="bg-[#161b22] border border-[#30363d] rounded-3xl p-10 w-full max-w-sm text-center shadow-2xl">
+                        <div className="w-20 h-20 bg-sky-500/10 rounded-full flex items-center justify-center mx-auto mb-6">
+                            <span className="text-4xl">🔐</span>
+                        </div>
+                        <h2 className="text-white font-black text-2xl italic uppercase tracking-tighter mb-1">Secure Login</h2>
+                        <p className="text-[#8b949e] text-xs font-bold uppercase tracking-widest mb-8">Faculty Member Only</p>
+                        <input type="password" value={pw} onChange={e=>{ setPw(e.target.value); setError(""); }}
+                            placeholder="ADMIN PASSWORD" onKeyDown={e=>e.key==="Enter"&&check()}
+                            className={`w-full px-5 py-4 rounded-2xl bg-[#0d1117] border text-white text-sm outline-none mb-2 text-center tracking-widest transition-all ${error?"border-red-500 shadow-lg shadow-red-900/10":"border-[#30363d] focus:border-sky-500"}`}/>
+                        {error && <p className="text-red-400 text-[10px] font-bold uppercase mb-4">{error}</p>}
+                        <button onClick={check} className="w-full py-4 rounded-2xl bg-white text-black font-black uppercase text-xs tracking-[4px] hover:bg-sky-400 transition-all active:scale-95 shadow-xl">
+                            Verify Identity
+                        </button>
+                        <p className="text-[#8b949e] text-[9px] mt-6 font-bold uppercase tracking-widest">Test Pass: ajarn2024</p>
+                    </div>
+                </div>
+            );
+        }
+
+        // --- MAIN APP ---
+        function App() {
+            const [view, setView] = useState("student");
+            const [feedbacks, setFeedbacks] = useState([]);
+            const [loaded, setLoaded] = useState(false);
+
+            useEffect(() => {
+                storage.get("feedbacks").then(r => {
+                    const data = r.value ? JSON.parse(r.value) : [];
+                    setFeedbacks(data);
+                    setLoaded(true);
+                });
+            }, []);
+
+            const handleSubmit = async (fb) => {
+                const updated = [...feedbacks, fb];
+                setFeedbacks(updated);
+                await storage.set("feedbacks", JSON.stringify(updated));
+            };
+
+            const handleUpdate = async (upd) => {
+                const updated = feedbacks.map(f => f.id === upd.id ? upd : f);
+                setFeedbacks(updated);
+                await storage.set("feedbacks", JSON.stringify(updated));
+            };
+
+            if (!loaded) return <div className="min-h-screen bg-[#0d1117] flex items-center justify-center text-white/20 font-black italic uppercase tracking-tighter text-3xl">Initializing...</div>;
+
+            return (
+                <div className="relative">
+                    {/* ROLE SWITCHER */}
+                    <div className="fixed bottom-8 right-8 z-[100] flex gap-2">
+                        <button onClick={()=>setView("student")} className={`px-5 py-3 rounded-full text-[10px] font-black uppercase italic tracking-widest shadow-2xl transition-all border ${view==="student" ? "bg-indigo-600 border-indigo-400 text-white scale-110" : "bg-black/60 border-white/10 text-white/40 backdrop-blur-xl"}`}>
+                            Student View
+                        </button>
+                        <button onClick={()=>view==="admin"?setView("student"):setView("login")} className={`px-5 py-3 rounded-full text-[10px] font-black uppercase italic tracking-widest shadow-2xl transition-all border ${view==="admin" ? "bg-emerald-600 border-emerald-400 text-white scale-110" : "bg-black/60 border-white/10 text-white/40 backdrop-blur-xl"}`}>
+                            Admin Mode
+                        </button>
+                    </div>
+
+                    {view === "student" && <StudentView feedbacks={feedbacks} onSubmit={handleSubmit} />}
+                    {view === "login" && <AdminLogin onLogin={() => setView("admin")} />}
+                    {view === "admin" && <AdminView feedbacks={feedbacks} onUpdateFeedback={handleUpdate} />}
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
